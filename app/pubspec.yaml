@@ -1,0 +1,31 @@
+name: runway_duel
+description: "Runway Duel - turn your outfit into a cartoon fighter and duel strangers."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  http: ^1.2.2                  # talks to the FastAPI server
+  provider: ^6.1.2              # simple app state (session)
+  shared_preferences: ^2.3.2    # remembers the user token on the phone
+  camera: ^0.11.0+2             # live camera + body outline + self-timer
+  image_picker: ^1.1.2          # pick a photo from the gallery
+  flutter_card_swiper: ^7.0.1   # Tinder-style swipe voting
+  flutter_animate: ^4.5.0       # quick pop / bounce / shake effects
+  animations: ^2.0.11           # official Material motion transitions
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/heads/
+    - assets/faces/

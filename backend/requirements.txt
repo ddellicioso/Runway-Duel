@@ -1,0 +1,12 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+sqlalchemy>=2.0
+python-multipart>=0.0.9
+pillow>=10.0
+numpy>=1.26
+opencv-python-headless>=4.9
+psycopg2-binary>=2.9   # only needed for PostgreSQL
+
+# Optional, better image quality (big downloads, install when it works on your machine):
+#   pip install rembg onnxruntime     -> much better background removal
+#   pip install mediapipe             -> precise shoulder/neck detection
