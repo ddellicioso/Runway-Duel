@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
@@ -79,6 +81,36 @@ class QuestionCard extends StatelessWidget {
       );
 }
 
+/// Rounded box with an Ink border that never gets cut off.
+///
+/// (A Container with a border + clip paints its inside OVER the border at the
+/// curves, which looked cut off. Here the border is a separate ink layer and
+/// the inside is clipped a bit smaller, so the curve always stays clean.)
+class InkClip extends StatelessWidget {
+  const InkClip({
+    super.key,
+    required this.child,
+    this.radius = 999,
+    this.borderWidth = 2.5,
+    this.color = AppColors.white,
+  });
+
+  final Widget child;
+  final double radius;
+  final double borderWidth;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: EdgeInsets.all(borderWidth),
+        decoration: BoxDecoration(color: AppColors.ink, borderRadius: BorderRadius.circular(radius)),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(math.max(0, radius - borderWidth)),
+          child: ColoredBox(color: color, child: child),
+        ),
+      );
+}
+
 /// Two-colour bar that grows to the vote split (Instagram poll style).
 class VoteSplitBar extends StatelessWidget {
   const VoteSplitBar({
@@ -96,26 +128,50 @@ class VoteSplitBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return SizedBox(
+      width: double.infinity, // always full width, also inside left-aligned columns
       height: height,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: AppColors.ink, width: 2.5),
+      child: InkClip(
         color: rightColor,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0.5, end: percentLeft / 100),
-        duration: const Duration(milliseconds: 900),
-        curve: Curves.easeOutCubic,
-        builder: (context, value, _) => FractionallySizedBox(
-          alignment: Alignment.centerLeft,
-          widthFactor: value.clamp(0.0, 1.0).toDouble(),
-          child: Container(color: leftColor),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0.5, end: percentLeft / 100),
+          duration: const Duration(milliseconds: 900),
+          curve: Curves.easeOutCubic,
+          builder: (context, value, _) => FractionallySizedBox(
+            alignment: Alignment.centerLeft,
+            widthFactor: value.clamp(0.0, 1.0).toDouble(),
+            child: ColoredBox(color: leftColor, child: const SizedBox.expand()),
+          ),
         ),
       ),
     );
   }
+}
+
+/// Thin progress bar with the same clean Ink border.
+class InkProgressBar extends StatelessWidget {
+  const InkProgressBar({super.key, required this.value, this.color = AppColors.bubblegum, this.height = 14});
+  final double value; // 0..1
+  final Color color;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: double.infinity, // always full width, also inside left-aligned columns
+        height: height,
+        child: InkClip(
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: value.clamp(0.0, 1.0).toDouble()),
+            duration: const Duration(milliseconds: 900),
+            curve: Curves.easeOutCubic,
+            builder: (context, v, _) => FractionallySizedBox(
+              alignment: Alignment.centerLeft,
+              widthFactor: v,
+              child: ColoredBox(color: color, child: const SizedBox.expand()),
+            ),
+          ),
+        ),
+      );
 }
 
 /// A number that counts up (points, percentages).

@@ -54,16 +54,18 @@ class VotedScreen extends StatelessWidget {
           const SizedBox(height: 6),
           VoteSplitBar(percentLeft: result.percentA),
           const SizedBox(height: 8),
-          Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-            const Text('You agree with ', style: TextStyle(color: AppColors.muted)),
-            CountUp(
-              value: result.agreePercent,
-              suffix: '%',
-              style: const TextStyle(fontWeight: FontWeight.w900),
+          TweenAnimationBuilder<int>(
+            tween: IntTween(begin: 0, end: result.agreePercent),
+            duration: const Duration(milliseconds: 1000),
+            curve: Curves.easeOutCubic,
+            builder: (context, v, _) => Text.rich(
+              TextSpan(style: const TextStyle(color: AppColors.muted, fontSize: 15), children: [
+                const TextSpan(text: 'You agree with '),
+                TextSpan(text: '$v%', style: const TextStyle(color: AppColors.ink, fontWeight: FontWeight.w900)),
+                TextSpan(text: ' of judges so far · ${result.totalVotes} of ${result.votesNeeded} votes'),
+              ]),
             ),
-            Text(' of judges so far · ${result.totalVotes} of ${result.votesNeeded} votes',
-                style: const TextStyle(color: AppColors.muted)),
-          ]),
+          ),
           const SizedBox(height: 18),
           AnnouncerBird(_birdLine, excited: true),
           const SizedBox(height: 16),
@@ -123,8 +125,8 @@ class _Pick extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
       child: Column(children: [
         SizedBox(
-          height: 24,
-          child: picked ? const Pill('YOUR PICK', color: AppColors.butter) : null,
+          height: 32,
+          child: picked ? const Center(child: Pill('YOUR PICK', color: AppColors.butter)) : null,
         ),
         const SizedBox(height: 6),
         AvatarView.fighter(fighter, height: 140, pose: picked ? AvatarPose.win : AvatarPose.still),

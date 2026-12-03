@@ -31,7 +31,8 @@ CLOSER_INTERVAL_SECONDS = int(os.getenv("CLOSER_INTERVAL_SECONDS", "10" if DEMO_
 BOT_JUDGES = _bool("BOT_JUDGES", default=DEMO_MODE)
 
 # Ranking
-START_RATING = 1000
+# Points a new player starts with. 1000 = Laundry Pile, 1550 = Mannequin (handy for demos)
+START_RATING = int(os.getenv("START_POINTS", "1000"))
 ELO_K = 32
 JUDGE_POINTS_PER_VOTE = 5
 JUDGE_WINNER_BONUS = 10
@@ -40,7 +41,16 @@ JUDGE_WINNER_BONUS = 10
 AVATAR_HEIGHT = 1024          # every body image is resized to this height
 LINE_PX = 6                   # outline thickness on a 1024 px tall avatar
 LINE_COLOR_HEX = "#2B2220"    # Ink
-COLOR_COUNT = 10              # flat colours in the cartoon filter
+# Cartoon filter strength. More cartoon = fewer colours, more smoothing, bigger blobs.
+COLOR_COUNT = 9               # starting colours, similar ones get merged below (6-12)
+MERGE_DISTANCE = 16           # merge light/shadow versions of one colour (higher = flatter, 10-25)
+MIN_REGION_SHARE = 0.002      # patches smaller than this share of the body get absorbed
+SMOOTH_PASSES = 4             # how much fabric texture/noise is smoothed away (2-6)
+BLOB_CLEANUP = 7              # removes small colour specks, must be odd (5-15)
+SATURATION_BOOST = 1.35       # 1.0 = real colours, higher = cuter/brighter
+MIN_LINE_AREA = 60            # line bits smaller than this (pixels) are removed
+EDGE_CONTRAST = 24            # only draw a line between really different colours (15-40)
+OUTLINE_SMOOTHING = 4         # how smooth/round the body outline is (0-8)
 
 MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 (MEDIA_DIR / "uploads").mkdir(exist_ok=True)

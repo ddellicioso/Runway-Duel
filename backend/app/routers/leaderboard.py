@@ -1,11 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..auth import current_user
 from ..database import get_db
-from ..models import Category, Duel, Fighter, Report, User
+from ..models import Category, Fighter, Report, User
 from ..services.ranks import RANKS, rank_title
 
 router = APIRouter(tags=["leaderboard"])
@@ -28,33 +28,48 @@ def ranks():
 
 
 @router.get("/leaderboard")
-def leaderboard(category_id: int | None = None, user: User = Depends(current_user),
-                db: Session = Depends(get_db)):
-    """Overall: by rank points. Per category: by number of wins in that category."""
-    if category_id is None:
-        users = db.scalars(select(User).order_by(User.rank_points.desc())).all()
-        rows = [{"user_id": u.id, "nickname": u.nickname, "is_bot": u.is_bot,
-                 "score": u.rank_points, "rank_title": rank_title(u.rank_points)} for u in users]
-        score_label = "pts"
-    else:
-        wins = db.execute(
-            select(Fighter.user_id, func.count(Duel.id).label("wins"))
-            .join(Fighter, Duel.winner_fighter_id == Fighter.id)
-            .where(Duel.category_id == category_id, Duel.status == "closed")
-            .group_by(Fighter.user_id)
-            .order_by(func.count(Duel.id).desc())
-        ).all()
-        rows = []
-        for user_id, count in wins:
-            u = db.get(User, user_id)
-            rows.append({"user_id": u.id, "nickname": u.nickname, "is_bot": u.is_bot,
-                         "score": count, "rank_title": rank_title(u.rank_points)})
-        score_label = "wins"
+def leaderboard(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Duolingo-style leagues: one league per rank title.
 
-    for i, row in enumerate(rows, start=1):
-        row["position"] = i
-    me = next((r for r in rows if r["user_id"] == user.id), None)
-    return {"score_label": score_label, "top": rows[:20], "me": me}
+    Leagues you reached (yours and the ones below) show who is in them.
+    Leagues above yours are locked: you only see how many players are there.
+    """
+    head_styles = dict(db.execute(
+        select(Fighter.user_id, Fighter.head_style).where(Fighter.is_active, Fighter.status == "ready")
+    ).all())
+    players = db.scalars(select(User).order_by(User.rank_points.desc())).all()
+    my_title = rank_title(user.rank_points)
+    my_index = next(i for i, (_, t) in enumerate(RANKS) if t == my_title)
+
+    tiers = []
+    for i, (minimum, title) in enumerate(RANKS):
+        maximum = RANKS[i + 1][0] - 1 if i + 1 < len(RANKS) else None
+        in_tier = [p for p in players if rank_title(p.rank_points) == title]
+        unlocked = i <= my_index
+        rows = []
+        if unlocked:
+            for pos, p in enumerate(in_tier, start=1):
+                rows.append({
+                    "position": pos,
+                    "user_id": p.id,
+                    "nickname": p.nickname,
+                    "is_bot": p.is_bot,
+                    "points": p.rank_points,
+                    "head_style": head_styles.get(p.id, "classic"),
+                    "is_me": p.id == user.id,
+                })
+        tiers.append({
+            "index": i,
+            "title": title,
+            "min_points": minimum,
+            "max_points": maximum,
+            "unlocked": unlocked,
+            "is_current": i == my_index,
+            "player_count": len(in_tier),
+            "players": rows,
+        })
+
+    return {"my_points": user.rank_points, "current_tier": my_index, "tiers": tiers}
 
 
 @router.post("/reports")

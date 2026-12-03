@@ -173,8 +173,8 @@ class _JudgeTabState extends State<JudgeTab> {
           isLoop: false,
           threshold: 40,
           maxAngle: 25,
-          backCardOffset: const Offset(0, 28),
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          backCardOffset: const Offset(0, 14),
+          padding: const EdgeInsets.fromLTRB(2, 4, 2, 20),
           allowedSwipeDirection: AllowedSwipeDirection.symmetric(horizontal: true),
           onSwipe: _onSwipe,
           onEnd: () => setState(() => _current = cards.length),
@@ -183,14 +183,21 @@ class _JudgeTabState extends State<JudgeTab> {
         ),
       ),
       const SizedBox(height: 6),
+      // Labels left/right, small hint in the middle that gently wiggles
+      // (Expanded keeps it between the labels so it never covers them)
       Row(children: [
         const Text('← A wins', style: TextStyle(fontWeight: FontWeight.w800)),
-        const Spacer(),
-        if (_showHint)
-          const Pill('Swipe toward the winner', icon: Icons.swipe)
-              .animate(onPlay: (c) => c.repeat(reverse: true))
-              .slideX(begin: -0.08, end: 0.08, duration: 800.ms),
-        const Spacer(),
+        Expanded(
+          child: Center(
+            child: _showHint
+                ? const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Pill('Swipe to vote', icon: Icons.swipe),
+                  ).animate(onPlay: (c) => c.repeat(reverse: true)).moveX(
+                      begin: -5, end: 5, duration: 900.ms, curve: Curves.easeInOut)
+                : const SizedBox.shrink(),
+          ),
+        ),
         const Text('B wins →', style: TextStyle(fontWeight: FontWeight.w800)),
       ]),
       const SizedBox(height: 8),
@@ -230,14 +237,10 @@ class _DuelCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final towardsA = (-dragPercent / 100).clamp(0.0, 1.0).toDouble();
     final towardsB = (dragPercent / 100).clamp(0.0, 1.0).toDouble();
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.ink, width: 3),
-        boxShadow: const [BoxShadow(color: Color(0x332B2220), offset: Offset(0, 6), blurRadius: 0)],
-      ),
-      clipBehavior: Clip.antiAlias,
+    // InkClip keeps the rounded corners clean (no colour painted over the border)
+    return InkClip(
+      radius: 24,
+      borderWidth: 3,
       child: Column(children: [
         Container(
           width: double.infinity,

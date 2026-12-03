@@ -117,19 +117,7 @@ class _ProcessingScreenState extends State<ProcessingScreen> {
         const SizedBox(height: 28),
         Text('Getting you dressed up…', style: text.headlineSmall, textAlign: TextAlign.center),
         const SizedBox(height: 20),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(999),
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0, end: (_step + 1) / (_steps.length + 1)),
-            duration: const Duration(milliseconds: 600),
-            builder: (context, v, _) => LinearProgressIndicator(
-              value: v,
-              minHeight: 14,
-              color: AppColors.bubblegum,
-              backgroundColor: AppColors.white,
-            ),
-          ),
-        ),
+        InkProgressBar(value: (_step + 1) / (_steps.length + 1), height: 18),
         const SizedBox(height: 24),
         for (var i = 0; i < _steps.length; i++) _stepRow(i),
         const Spacer(),

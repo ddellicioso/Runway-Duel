@@ -239,46 +239,84 @@ class VoteResult {
       );
 }
 
-class LeaderboardRow {
+/// One player inside a league.
+class LeaguePlayer {
   final int position;
   final int userId;
   final String nickname;
   final bool isBot;
-  final int score;
-  final String rankTitle;
+  final int points;
+  final String headStyle;
+  final bool isMe;
 
-  const LeaderboardRow({
+  const LeaguePlayer({
     required this.position,
     required this.userId,
     required this.nickname,
     required this.isBot,
-    required this.score,
-    required this.rankTitle,
+    required this.points,
+    required this.headStyle,
+    required this.isMe,
   });
 
-  factory LeaderboardRow.fromJson(Map<String, dynamic> j) => LeaderboardRow(
+  factory LeaguePlayer.fromJson(Map<String, dynamic> j) => LeaguePlayer(
         position: _int(j['position']),
         userId: _int(j['user_id']),
         nickname: j['nickname'] as String? ?? '',
         isBot: j['is_bot'] == true,
-        score: _int(j['score']),
-        rankTitle: j['rank_title'] as String? ?? '',
+        points: _int(j['points']),
+        headStyle: j['head_style'] as String? ?? 'classic',
+        isMe: j['is_me'] == true,
       );
 }
 
-class Leaderboard {
-  final String scoreLabel; // pts | wins
-  final List<LeaderboardRow> top;
-  final LeaderboardRow? me;
+/// One rank title = one league (Duolingo style).
+class League {
+  final int index;
+  final String title;
+  final int minPoints;
+  final int? maxPoints; // null for the top league
+  final bool unlocked;
+  final bool isCurrent;
+  final int playerCount;
+  final List<LeaguePlayer> players; // empty when locked
 
-  const Leaderboard({required this.scoreLabel, required this.top, required this.me});
+  const League({
+    required this.index,
+    required this.title,
+    required this.minPoints,
+    required this.maxPoints,
+    required this.unlocked,
+    required this.isCurrent,
+    required this.playerCount,
+    required this.players,
+  });
 
-  factory Leaderboard.fromJson(Map<String, dynamic> j) => Leaderboard(
-        scoreLabel: j['score_label'] as String? ?? 'pts',
-        top: (j['top'] as List? ?? [])
-            .map((e) => LeaderboardRow.fromJson(e as Map<String, dynamic>))
+  factory League.fromJson(Map<String, dynamic> j) => League(
+        index: _int(j['index']),
+        title: j['title'] as String? ?? '',
+        minPoints: _int(j['min_points']),
+        maxPoints: j['max_points'] as int?,
+        unlocked: j['unlocked'] == true,
+        isCurrent: j['is_current'] == true,
+        playerCount: _int(j['player_count']),
+        players: (j['players'] as List? ?? [])
+            .map((e) => LeaguePlayer.fromJson(e as Map<String, dynamic>))
             .toList(),
-        me: j['me'] == null ? null : LeaderboardRow.fromJson(j['me'] as Map<String, dynamic>),
+      );
+}
+
+class Leagues {
+  final int myPoints;
+  final int currentTier;
+  final List<League> tiers;
+
+  const Leagues({required this.myPoints, required this.currentTier, required this.tiers});
+
+  factory Leagues.fromJson(Map<String, dynamic> j) => Leagues(
+        myPoints: _int(j['my_points']),
+        currentTier: _int(j['current_tier']),
+        tiers: (j['tiers'] as List? ?? []).map((e) => League.fromJson(e as Map<String, dynamic>)).toList(),
       );
 }
 

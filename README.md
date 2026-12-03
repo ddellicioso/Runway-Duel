@@ -66,6 +66,15 @@ DEMO_MODE=1 uvicorn app.main:app --host 0.0.0.0 --port 8000
 # Windows PowerShell:  $env:DEMO_MODE=1; uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
+**Demo rank (be a Mannequin with people above and below you):**
+
+```bash
+python demo_setup.py          # you -> 1550 pts (Mannequin), starter fighters spread over all leagues
+python demo_setup.py 1250     # or any other number of points
+```
+
+New players can also start higher: `START_POINTS=1550 uvicorn app.main:app ...`
+
 **Tests:** `pip install -r requirements-dev.txt` then `pytest`
 
 **With Docker + PostgreSQL:** `docker compose up --build` (from the repo root)
@@ -133,6 +142,7 @@ git push -u origin main
    - **After voting**: the vote split grows, "You agree with X%" counts up, judge points + streak
    - **Duel**: jumps straight to your live duel (updates every 4 seconds)
    - **Result**: winner bounces with a crown, loser faints, points count up
+   - **Ranks**: Duolingo-style leagues. Trophies scroll sideways with your league in the middle; leagues you reached show their players, higher ones are locked
 
 ### Server side
 | Part | What it does |
@@ -183,7 +193,7 @@ All routes except `POST /users` need the header `X-User-Token: <token>`.
 | GET | `/duels/{id}` | one duel |
 | POST | `/duels/{id}/vote` | `{"pick": "a" or "b"}` |
 | POST | `/duels/{id}/close` | demo mode only |
-| GET | `/leaderboard?category_id=` | overall (points) or per question (wins) |
+| GET | `/leaderboard` | leagues per rank: unlocked ones list their players |
 | GET | `/categories` | duel questions |
 | POST | `/reports` | report a photo |
 

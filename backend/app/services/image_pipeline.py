@@ -19,7 +19,20 @@ import cv2
 import numpy as np
 from PIL import Image, ImageOps
 
-from ..config import AVATAR_HEIGHT, COLOR_COUNT, LINE_COLOR_HEX, LINE_PX
+from ..config import (
+    AVATAR_HEIGHT,
+    BLOB_CLEANUP,
+    COLOR_COUNT,
+    LINE_COLOR_HEX,
+    LINE_PX,
+    EDGE_CONTRAST,
+    MERGE_DISTANCE,
+    MIN_LINE_AREA,
+    MIN_REGION_SHARE,
+    OUTLINE_SMOOTHING,
+    SATURATION_BOOST,
+    SMOOTH_PASSES,
+)
 
 log = logging.getLogger("runway.pipeline")
 
@@ -136,12 +149,23 @@ def _neck_from_silhouette(mask: np.ndarray) -> tuple[int, int]:
 # ---------------------------------------------------------------- 4. cartoon filter
 
 def cartoonify(bgr: np.ndarray, mask: np.ndarray) -> np.ndarray:
-    """Flat colours + thick Ink outlines, same style as the drawn heads."""
-    smooth = bgr
-    for _ in range(2):
-        smooth = cv2.bilateralFilter(smooth, 9, 60, 60)
+    """Make the outfit look drawn: big flat colour areas + clean Ink outlines.
 
-    # Fewer colours: k-means on a sample of the person's pixels only
+    1. Heavy smoothing (removes fabric texture, wrinkles, camera noise)
+    2. Few colours (k-means), then blobs are cleaned up so areas look painted
+    3. Brighter + more saturated = cuter
+    4. Outlines drawn where two colour areas meet (like a cartoon), plus a
+       thick outline around the whole body
+    """
+    h, w = bgr.shape[:2]
+
+    # 1. Smooth hard: work at half size (faster + flatter), then scale back up
+    small = cv2.resize(bgr, (max(1, w // 2), max(1, h // 2)), interpolation=cv2.INTER_AREA)
+    for _ in range(SMOOTH_PASSES):
+        small = cv2.bilateralFilter(small, 9, 80, 80)
+    smooth = cv2.resize(small, (w, h), interpolation=cv2.INTER_LINEAR)
+
+    # 2. Colours: k-means on the person's pixels only ...
     pixels = smooth[mask > 0].reshape(-1, 3).astype(np.float32)
     if len(pixels) > 30000:
         idx = np.random.default_rng(1).choice(len(pixels), 30000, replace=False)
@@ -152,24 +176,123 @@ def cartoonify(bgr: np.ndarray, mask: np.ndarray) -> np.ndarray:
     criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 20, 1.0)
     _, _, centers = cv2.kmeans(sample, k, None, criteria, 3, cv2.KMEANS_PP_CENTERS)
     flat_img = smooth.astype(np.float32).reshape(-1, 3)
-    nearest = np.argmin(((flat_img[:, None, :] - centers[None, :, :]) ** 2).sum(axis=2), axis=1)
-    flat = centers[nearest].reshape(bgr.shape).astype(np.uint8)
+    labels = np.argmin(((flat_img[:, None, :] - centers[None, :, :]) ** 2).sum(axis=2), axis=1)
+    labels = labels.reshape(h, w).astype(np.uint8)
 
-    # Slightly brighter + more saturated = cuter
+    # ... then merge colours that are only light/shadow versions of each other
+    #     (stripy legs, blotchy fabric become ONE flat colour per piece)
+    labels, centers = _merge_similar_colours(labels, centers, smooth, mask)
+    labels = cv2.medianBlur(labels, BLOB_CLEANUP)
+    # ... and tiny leftover patches take the colour around them
+    labels = _absorb_small_patches(labels, mask, min_area=int(MIN_REGION_SHARE * max(1, int((mask > 0).sum()))))
+    flat = centers.astype(np.uint8)[labels]
+
+    # 3. Cuter colours
     hsv = cv2.cvtColor(flat, cv2.COLOR_BGR2HSV).astype(np.float32)
-    hsv[:, :, 1] = np.clip(hsv[:, :, 1] * 1.15, 0, 255)
-    hsv[:, :, 2] = np.clip(hsv[:, :, 2] * 1.05 + 8, 0, 255)
+    hsv[:, :, 1] = np.clip(hsv[:, :, 1] * SATURATION_BOOST, 0, 255)
+    hsv[:, :, 2] = np.clip(hsv[:, :, 2] * 1.06 + 12, 0, 255)
     flat = cv2.cvtColor(hsv.astype(np.uint8), cv2.COLOR_HSV2BGR)
 
-    # Inner lines (folds, seams) + outer silhouette line, both in Ink
-    gray = cv2.cvtColor(smooth, cv2.COLOR_BGR2GRAY)
-    edges = cv2.Canny(cv2.medianBlur(gray, 7), 50, 140)
-    edges[mask == 0] = 0
-    kernel = np.ones((max(1, LINE_PX // 2), max(1, LINE_PX // 2)), np.uint8)
-    inner = cv2.dilate(edges, kernel)
+    # 4. Outlines where two colour areas are REALLY different (real edges like
+    #    seams, a jacket over a top). Soft shading steps from lighting get no line.
+    lab = cv2.cvtColor(flat, cv2.COLOR_BGR2LAB).astype(np.float32)
+    diff = np.zeros((h, w), np.float32)
+    diff[:, :-1] = np.maximum(diff[:, :-1], np.linalg.norm(lab[:, 1:] - lab[:, :-1], axis=2))
+    diff[:-1, :] = np.maximum(diff[:-1, :], np.linalg.norm(lab[1:, :] - lab[:-1, :], axis=2))
+    region_edges = ((diff > EDGE_CONTRAST) & (mask > 0)).astype(np.uint8) * 255
+    inner = _drop_small_bits(region_edges, min_area=MIN_LINE_AREA)
+    inner = cv2.dilate(inner, np.ones((max(1, LINE_PX // 2), max(1, LINE_PX // 2)), np.uint8))
+    # ... and a thick line around the whole body
     outer = cv2.morphologyEx(mask, cv2.MORPH_GRADIENT, np.ones((LINE_PX, LINE_PX), np.uint8))
     flat[(inner > 0) | (outer > 0)] = LINE_BGR
     return flat
+
+
+def _merge_similar_colours(labels, centers, smooth, mask):
+    """Join colour groups that are close in Lab colour space (= same material,
+    different light). Each final group gets the average colour of its pixels."""
+    centers = centers.astype(np.float32)
+    lab = cv2.cvtColor(centers.reshape(1, -1, 3).astype(np.uint8), cv2.COLOR_BGR2LAB).reshape(-1, 3).astype(np.float32)
+    # Lab in OpenCV is scaled 0-255; convert L to 0-100-ish so distances feel natural
+    lab[:, 0] *= 100 / 255
+    counts = np.bincount(labels[mask > 0].ravel(), minlength=len(centers)).astype(np.float32)
+    group = list(range(len(centers)))
+
+    def root(i):
+        while group[i] != i:
+            i = group[i]
+        return i
+
+    while True:
+        roots = sorted({root(i) for i in range(len(centers))})
+        best, pair = None, None
+        for ai, a in enumerate(roots):
+            for b in roots[ai + 1:]:
+                dist = float(np.linalg.norm(lab[a] - lab[b]))
+                if dist < MERGE_DISTANCE and (best is None or dist < best):
+                    best, pair = dist, (a, b)
+        if pair is None:
+            break
+        a, b = pair
+        total = counts[a] + counts[b]
+        if total > 0:  # weighted average so the main colour wins
+            lab[a] = (lab[a] * counts[a] + lab[b] * counts[b]) / total
+        counts[a] = total
+        group[b] = a
+
+    roots = sorted({root(i) for i in range(len(centers))})
+    remap = np.array([roots.index(root(i)) for i in range(len(centers))], np.uint8)
+    labels = remap[labels]
+    # final colour of each group = its LIT colour: the average of its brighter
+    # half (cartoons use the colour in the light, not the shadow)
+    new_centers = np.zeros((len(roots), 3), np.float32)
+    for g in range(len(roots)):
+        sel = (labels == g) & (mask > 0)
+        if not sel.any():
+            new_centers[g] = centers[roots[g]]
+            continue
+        px = smooth[sel].astype(np.float32)
+        brightness = px.sum(axis=1)
+        lit = px[brightness >= np.median(brightness)]
+        new_centers[g] = lit.mean(axis=0)
+    return labels, new_centers
+
+
+def _absorb_small_patches(labels: np.ndarray, mask: np.ndarray, min_area: int) -> np.ndarray:
+    """Colour patches smaller than min_area take the colour of their nearest neighbour."""
+    unknown = np.zeros(labels.shape, bool)
+    for g in np.unique(labels[mask > 0]):
+        count, comp, stats, _ = cv2.connectedComponentsWithStats(((labels == g) & (mask > 0)).astype(np.uint8), 8)
+        small = np.where(stats[1:, cv2.CC_STAT_AREA] < min_area)[0] + 1
+        if len(small):
+            unknown |= np.isin(comp, small)
+    if not unknown.any() or unknown.all():
+        return labels
+    known = ~unknown
+    _, nearest = cv2.distanceTransformWithLabels(
+        unknown.astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+    coords = np.argwhere(known)  # same (row-by-row) order as the pixel labels
+    src = coords[np.clip(nearest[unknown] - 1, 0, len(coords) - 1)]
+    out = labels.copy()
+    out[unknown] = labels[src[:, 0], src[:, 1]]
+    return out
+
+
+def _smooth_outline(mask: np.ndarray) -> np.ndarray:
+    """Rounder, calmer silhouette (no jagged cut-out edges) = more drawn look."""
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)   # remove little spikes
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel)  # fill little dents
+    blurred = cv2.GaussianBlur(mask, (0, 0), OUTLINE_SMOOTHING)
+    return np.where(blurred > 127, 255, 0).astype(np.uint8)
+
+
+def _drop_small_bits(lines: np.ndarray, min_area: int) -> np.ndarray:
+    """Remove tiny line fragments so the outlines look clean, not scratchy."""
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(lines, 8)
+    keep = np.zeros(count, bool)
+    keep[1:] = stats[1:, cv2.CC_STAT_AREA] >= min_area
+    return np.where(keep[labels], 255, 0).astype(np.uint8)
 
 
 # ---------------------------------------------------------------- full pipeline
@@ -205,6 +328,7 @@ def make_body_layer(raw: bytes) -> tuple[Image.Image, float]:
     target_w = max(1, round(body.shape[1] * target_h / body.shape[0]))
     body = cv2.resize(body, (target_w, target_h), interpolation=cv2.INTER_AREA)
     body_mask = cv2.resize(body_mask, (target_w, target_h), interpolation=cv2.INTER_NEAREST)
+    body_mask = _smooth_outline(body_mask)
 
     cartoon = cartoonify(body, body_mask)
     rgba = cv2.cvtColor(cartoon, cv2.COLOR_BGR2RGBA)

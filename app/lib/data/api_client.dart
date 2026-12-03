@@ -126,9 +126,8 @@ class ApiClient {
       .map((e) => CategoryInfo.fromJson(e as Map<String, dynamic>))
       .toList();
 
-  Future<Leaderboard> leaderboard({int? categoryId}) async => Leaderboard.fromJson(
-      await _get('/leaderboard', categoryId == null ? null : {'category_id': '$categoryId'})
-          as Map<String, dynamic>);
+  Future<Leagues> leaderboard() async =>
+      Leagues.fromJson(await _get('/leaderboard') as Map<String, dynamic>);
 
   Future<String> report(int fighterId, {String reason = ''}) async {
     final j = await _post('/reports', {'fighter_id': fighterId, 'reason': reason}) as Map<String, dynamic>;

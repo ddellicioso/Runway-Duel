@@ -130,19 +130,7 @@ class _DuelLiveViewState extends State<DuelLiveView> {
             style: const TextStyle(color: AppColors.muted, fontSize: 12)),
       ]),
       const SizedBox(height: 6),
-      ClipRRect(
-        borderRadius: BorderRadius.circular(999),
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: (total / d.votesNeeded).clamp(0.0, 1.0).toDouble()),
-          duration: const Duration(milliseconds: 700),
-          builder: (context, v, _) => LinearProgressIndicator(
-            value: v,
-            minHeight: 10,
-            color: AppColors.ink,
-            backgroundColor: AppColors.white,
-          ),
-        ),
-      ),
+      InkProgressBar(value: total / d.votesNeeded, color: AppColors.ink, height: 12),
       const SizedBox(height: 18),
       AnnouncerBird(_birdLine(d), excited: d.totalVotes > 0),
       const SizedBox(height: 14),

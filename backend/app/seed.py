@@ -36,11 +36,18 @@ CATEGORIES = [
      "The outfit everyone looks at first."),
 ]
 
-BOT_NAMES = [
-    "Velvet Menace", "Pigeon Queen", "Tote Bag Goblin", "Crocs Enjoyer",
-    "Beige Tornado", "Grocery Store Final Boss", "Sock Oracle", "Plaid Wizard",
-    "Gremlin in Gingham", "Tiny Trench Coat", "Noodle Noodle", "Doodle Menace",
+# Starter fighters, spread over every rank so each league has people in it.
+# (name, points)
+BOTS = [
+    ("Sock Oracle", 1080), ("Beige Tornado", 1040), ("Pajama Diplomat", 990), ("Mismatched Socks", 960),
+    ("Tote Bag Goblin", 1460), ("Crocs Enjoyer", 1390), ("Plaid Wizard", 1320), ("Cardigan Cult", 1250),
+    ("Beanie Baron", 1180),
+    ("Velvet Menace", 1760), ("Pigeon Queen", 1700), ("Noodle Noodle", 1640), ("Corduroy Queen", 1580),
+    ("Gremlin in Gingham", 1520),
+    ("Doodle Menace", 2120), ("Puffer Prince", 1990), ("Tiny Trench Coat", 1880),
+    ("Grocery Store Final Boss", 2390), ("Scarf Tornado", 2280), ("Cargo Pants Wizard", 2210),
 ]
+BOT_NAMES = [name for name, _ in BOTS]
 HEAD_STYLES = ["classic", "cat_ears", "frog_hat", "sleepy", "dramatic"]
 
 # Pastel palette from the style guide + a few clothing basics
@@ -108,23 +115,28 @@ def seed(db: Session) -> None:
         db.add_all(Category(question=q, short_name=s, hint=h) for q, s, h in CATEGORIES)
         db.commit()
 
-    if db.scalar(select(func.count(User.id)).where(User.is_bot)) == 0:
-        fighters = []
-        for i, name in enumerate(BOT_NAMES):
-            bot = User(nickname=name, is_bot=True, rank_points=random.Random(i).randint(950, 2300))
-            db.add(bot)
-            db.flush()
-            rel = f"avatars/starter_{i}.png"
-            _draw_starter_outfit(MEDIA_DIR / rel, seed=i)
-            f = Fighter(user_id=bot.id, name=name, status="ready", body_path=rel,
-                        head_style=HEAD_STYLES[i % len(HEAD_STYLES)], neck_x=0.5, neck_y=0.0)
-            db.add(f)
-            fighters.append(f)
-        db.commit()
+    # Add any starter fighter that doesn't exist yet (safe to run on an old database)
+    existing = set(db.scalars(select(User.nickname).where(User.is_bot)).all())
+    for i, (name, points) in enumerate(BOTS):
+        if name in existing:
+            continue
+        bot = User(nickname=name, is_bot=True, rank_points=points)
+        db.add(bot)
+        db.flush()
+        slug = "".join(ch if ch.isalnum() else "_" for ch in name.lower())
+        rel = f"avatars/starter_{slug}.png"
+        _draw_starter_outfit(MEDIA_DIR / rel, seed=i)
+        db.add(Fighter(user_id=bot.id, name=name, status="ready", body_path=rel,
+                       head_style=HEAD_STYLES[i % len(HEAD_STYLES)], neck_x=0.5, neck_y=0.0))
+    db.commit()
 
-        # A few open duels so the Judge screen has cards right away
+    # A few open duels so the Judge screen has cards right away
+    if db.scalar(select(func.count(Duel.id)).where(Duel.status == "open")) == 0:
+        fighters = db.scalars(
+            select(Fighter).join(User, Fighter.user_id == User.id).where(User.is_bot, Fighter.is_active)
+        ).all()
         cats = db.scalars(select(Category)).all()
-        rnd = random.Random(42)
+        rnd = random.Random()
         for _ in range(8):
             a, b = rnd.sample(fighters, 2)
             db.add(Duel(fighter_a_id=a.id, fighter_b_id=b.id, category_id=rnd.choice(cats).id,

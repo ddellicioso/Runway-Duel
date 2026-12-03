@@ -82,10 +82,10 @@ class _HomeTabState extends State<HomeTab> {
         const SizedBox(height: 18),
         // "Next step" hint (fix from Petra's test: users didn't know what to do on Home)
         if (noDuelsYet) ...[
-          Center(
+          const Center(
             child: Column(children: [
-              const Pill('Next step: tap here to duel a stranger', color: AppColors.mint),
-              const Icon(Icons.arrow_drop_down, size: 34, color: AppColors.ink),
+              Pill('Next step: tap here to duel a stranger', color: AppColors.mint),
+              Icon(Icons.arrow_drop_down, size: 34, color: AppColors.ink),
             ]),
           ).animate(onPlay: (c) => c.repeat(reverse: true)).moveY(begin: 0, end: 6, duration: 600.ms),
         ],
